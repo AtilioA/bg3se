@@ -212,9 +212,7 @@ namespace NSE.DebuggerFrontend.Tests
         }
 
         /// <summary>
-        /// Stock backend scenario: the probe receives a v4 connect response
-        /// without a pair identity, so the adapter reconnects at v4 and runs
-        /// in stock native mode.
+        /// Exercise frame and global evaluations on a stock protocol 5 connection.
         /// </summary>
         private static void Run(string adapterPath)
         {
@@ -258,10 +256,9 @@ namespace NSE.DebuggerFrontend.Tests
                     }
                 });
 
-                // Single stock connection at v4.
                 backend = AcceptClient(listener);
                 var backendStream = backend.GetStream();
-                ExpectConnect(backendStream, 4, 4);
+                ExpectConnect(backendStream, 5, 5);
                 // Real stock leads its stream with a debug-output echo of the
                 // connect log line, numbered from an already-advanced counter.
                 WriteBackend(backendStream, new BackendToDebugger
@@ -297,7 +294,7 @@ namespace NSE.DebuggerFrontend.Tests
                 Require((bool)launchResponse["success"],
                     "stock launch response was not successful");
                 var bg3se = launchResponse["body"]["bg3se"];
-                Require((int)bg3se["backendProtocolVersion"] == 4,
+                Require((int)bg3se["backendProtocolVersion"] == 5,
                     "launch did not report the backend protocol version");
                 Require(IsEvent(ReadDapUntil(process, msg => IsEvent(msg, "initialized")),
                     "initialized"), "initialized event was missing");
@@ -306,8 +303,7 @@ namespace NSE.DebuggerFrontend.Tests
                 Require((bool)ReadDapUntil(process, msg => IsResponse(msg, 3))["success"],
                     "configurationDone failed");
 
-                // Mirror the MCP evaluation flow: pause the server context,
-                // wait for the native pause-stop, then evaluate.
+                // Evaluate a paused server frame first.
                 WriteDap(process, 4, "pause", new { threadId = 1 });
                 var pauseReq = ReadBackendUntil(
                     backendStream, DebuggerToBackend.MsgOneofCase.Continue);
@@ -364,6 +360,23 @@ namespace NSE.DebuggerFrontend.Tests
                 Require((bool)evalResponse["success"]
                     && evalResult != null && evalResult.Contains("2"),
                     $"stock evaluate returned unexpected result: {evalResult}");
+
+                WriteDap(process, 6, "evaluate", new { expression = "1.000000001", bg3seThreadId = 2 });
+                var global = ReadBackend(backendStream);
+                Require(global.Evaluate?.Context == DbgContext.Client && global.Evaluate.Frame == -1,
+                    "expected a global client evaluation without a pause");
+                WriteBackend(backendStream, new BackendToDebugger
+                {
+                    SeqNo = 9,
+                    ReplySeqNo = global.SeqNo,
+                    EvaluateResponse = new BkEvaluateResponse
+                    {
+                        Result = new MsgValue { TypeId = MsgValueType.Float, Floatval = 1.000000001 }
+                    }
+                });
+                var client = ReadDapUntil(process, msg => IsResponse(msg, 6));
+                Require((bool)client["success"] && (string)client["body"]["result"] == 1.000000001.ToString(),
+                    "global client evaluation lost double precision");
 
                 process.StandardInput.Close();
                 var reset = false;

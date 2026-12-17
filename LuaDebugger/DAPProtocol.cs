@@ -167,6 +167,9 @@ namespace NSE.DebuggerFrontend
          */
         public bool supportsEvaluateForHovers { get; set; }
 
+        // BG3SE extension: evaluate a named VM’s global scope without pausing it.
+        public bool supportsBg3seGlobalEvaluation { get; set; }
+
         /**
          * The debug adapter supports setting a variable to a value.
          */
@@ -1088,6 +1091,9 @@ namespace NSE.DebuggerFrontend
          * Evaluate the expression in the scope of this stack frame. If not specified, the expression is evaluated in the global scope.
          */
         public int? frameId { get; set; }
+
+        // Explicit VM for pause-free global evaluation (mutually exclusive with frameId).
+        public int? bg3seThreadId { get; set; }
         
         /**
          * The context in which the evaluate request is run.

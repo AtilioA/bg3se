@@ -41,7 +41,7 @@ internal static class FakeStockBackend
                                 {
                                     SeqNo = inbound++,
                                     ReplySeqNo = msg.SeqNo,
-                                    ConnectResponse = new BkConnectResponse { ProtocolVersion = 4 }
+                                    ConnectResponse = new BkConnectResponse { ProtocolVersion = 5 }
                                 };
                                 Write(stream, resp);
                                 foreach (var ctx in new[] { DbgContext.Server, DbgContext.Client })

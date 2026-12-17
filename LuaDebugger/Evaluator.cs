@@ -334,22 +334,37 @@ namespace NSE.DebuggerFrontend
 
         public void OnDAPEvaluateRequested(DAPRequest request, DAPEvaulateRequest req)
         {
-            if (req.frameId == null)
+            ThreadState state;
+            int frameIndex;
+            if (req.bg3seThreadId.HasValue)
             {
-                throw new RequestFailedException("Cannot evaluate expressions in global scope");
+                if (req.frameId.HasValue)
+                {
+                    throw new RequestFailedException("Choose a frame or a VM, not both.");
+                }
+                state = DAP.GetThread(req.bg3seThreadId.Value);
+                if (state.Stopped)
+                {
+                    throw new RequestFailedException("The debugger is stopped; preserve the current frame.");
+                }
+                // The native debugger queues frame -1 for the selected VM and
+                // drains it on game ticks, without requiring a Lua line hook.
+                frameIndex = -1;
+            }
+            else
+            {
+                if (!req.frameId.HasValue)
+                {
+                    throw new RequestFailedException("Cannot evaluate expressions in global scope without an explicit VM.");
+                }
+                state = DAP.GetThread(req.frameId.Value >> 16);
+                frameIndex = req.frameId.Value & 0xffff;
+                if (!state.Stopped)
+                {
+                    throw new RequestFailedException("Can only evaluate a stack frame when stopped.");
+                }
             }
 
-            var threadId = req.frameId.Value >> 16;
-            var frameIndex = req.frameId.Value & 0xffff;
-
-            var state = DAP.GetThread(threadId);
-
-            if (!state.Stopped)
-            {
-                throw new RequestFailedException("Can only evaluate expressions when stopped");
-            }
-
-            // TODO - evaluate in frame in later versions
             DAP.DbgCli.SendEvaluate(state.Context, frameIndex, req.expression, seq =>
             {
                 PendingEvalContexts.Add(seq, state.Context);

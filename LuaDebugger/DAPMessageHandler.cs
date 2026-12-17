@@ -79,7 +79,7 @@ namespace NSE.DebuggerFrontend
         }
 
         // DBG protocol version (game/editor backend to debugger frontend communication)
-        private const UInt32 DBGProtocolVersion = 4;
+        private const UInt32 DBGProtocolVersion = 5;
 
         // DAP thread ID for Lua server context
         private const int ServerThreadId = 1;
@@ -824,6 +824,7 @@ namespace NSE.DebuggerFrontend
             {
                 supportsConfigurationDoneRequest = true,
                 supportsEvaluateForHovers = true,
+                supportsBg3seGlobalEvaluation = true,
                 supportsModulesRequest = true,
                 supportsLoadedSourcesRequest = true
             };
@@ -1155,6 +1156,16 @@ namespace NSE.DebuggerFrontend
 
         private void HandleEvaluateRequest(DAPRequest request, DAPEvaulateRequest msg)
         {
+            if (msg.bg3seThreadId.HasValue)
+            {
+                if (msg.expression == "reset" || msg.expression == "reset client" || msg.expression == "reset server")
+                {
+                    throw new RequestFailedException("Use the dedicated reset operation.");
+                }
+                Evaluator.OnDAPEvaluateRequested(request, msg);
+                return;
+            }
+
             if (msg.expression == "reset" || msg.expression == "reset client" || msg.expression == "reset server")
             {
                 if (msg.expression == "reset")
